@@ -10,7 +10,7 @@ on:
 
 jobs:
   screenshot:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,27 +19,35 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Cache Playwright and Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/pw
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-1.55.0
       - name: Install Chromium
-        run: npx --yes playwright@1.55.0 install --with-deps chromium
+        run: |
+          if [ ! -d /tmp/pw/node_modules/playwright ]; then
+            npm install --prefix /tmp/pw --no-save playwright@1.55.0
+          fi
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+          else
+            /tmp/pw/node_modules/.bin/playwright install-deps chromium
+          fi
       - name: Start preview
         run: |
           npm run preview -- --host 127.0.0.1 > /tmp/elcano-vite.log 2>&1 &
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:4173 >/dev/null; then exit 0; fi
-            sleep 1
+            sleep 0.5
           done
           cat /tmp/elcano-vite.log
           exit 1
-      - name: Capture tutorial start view
-        run: npx --yes playwright@1.55.0 screenshot --device="Pixel 7" --wait-for-timeout=2500 "http://127.0.0.1:4173/?visual-smoke=start" elcano-mobile-start.png
-      - name: Capture follow-camera smoke
-        run: npx --yes playwright@1.55.0 screenshot --device="Pixel 7" --wait-for-timeout=2500 "http://127.0.0.1:4173/?visual-smoke=follow" elcano-mobile-follow.png
-      - name: Capture deep zoom render
-        run: npx --yes playwright@1.55.0 screenshot --device="Pixel 7" --wait-for-timeout=2500 "http://127.0.0.1:4173/?visual-smoke=deep" elcano-mobile-deep.png
-      - name: Capture South Pole wrap
-        run: npx --yes playwright@1.55.0 screenshot --device="Pixel 7" --wait-for-timeout=2500 "http://127.0.0.1:4173/?visual-smoke=south-pole" elcano-mobile-south-pole.png
-      - name: Capture Biscay sailing regression
-        run: npx --yes playwright@1.55.0 screenshot --device="Pixel 7" --wait-for-timeout=2500 "http://127.0.0.1:4173/?visual-smoke=sailing" elcano-mobile-sailing.png
+      - name: Capture visual smoke views
+        run: NODE_PATH=/tmp/pw/node_modules node scripts/visual-smoke.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
