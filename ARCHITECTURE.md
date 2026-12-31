@@ -233,6 +233,8 @@ Rendering should normally derive the chart from player knowledge, not directly f
 
 This separation enables meaningful exploration and navigation uncertainty.
 
+In quest-marker-free voyages (`noQuestMarkers: true`), `src/no-markers-voyage.ts` keeps all landmark, discovery, and destination coordinates private to the pure simulation module. `toPublicSnapshot()` projects only player-known data (unlocked rutter leaves, sighted landmarks, visited discoveries, sampled dead-reckoning wake, and weather-derived visibility cues) to `src/landmark-art.ts` and `src/no-markers-ui.ts`. UI overlays (`map-markers.ts`, `camera-ui.ts`, `route-planner.ts`, `map-labels.ts`) suppress target indicators, direct lines, and spoiler labels until the sanctuary is physically sighted.
+
 ## Sailing model
 
 Keep the sailing model interpretable rather than pursuing CFD-level realism.

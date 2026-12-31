@@ -56,6 +56,15 @@ if (smokeMode) {
     }, 1800);
   }
 
+  if (smokeMode === 'no-markers') {
+    const drawerTab = new URLSearchParams(window.location.search).get('drawer');
+    if (drawerTab === 'log' || drawerTab === 'chart') {
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('elcano:open-rutter-drawer', { detail: { open: true, tab: drawerTab } }));
+      }, 600);
+    }
+  }
+
   if (smokeMode === 'sailing') {
     window.setTimeout(() => {
       const sails = document.querySelector<HTMLInputElement>('#sails');

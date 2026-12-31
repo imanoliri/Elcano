@@ -1,6 +1,7 @@
 import './route-planner.css';
 import { greatCircleDistanceNm, project, unproject, WORLD_MAP_HEIGHT, WORLD_MAP_WIDTH } from './world/coordinates';
 import { isPolarRow, virtualWorldPoint, visibleWorldRange } from './world-wrap';
+import { missionFromUrl } from './missions';
 
 type Geo = { lat: number; lon: number };
 type Point = { x: number; y: number };
@@ -33,7 +34,8 @@ function initRoutePlanner() {
   viewport.append(layer);
   const routeCtx = layer.getContext('2d')!;
 
-  let planningMode: PlanningMode = 'direct';
+  const isNoMarkers = Boolean(missionFromUrl().noQuestMarkers);
+  let planningMode: PlanningMode = isNoMarkers ? 'waypoints' : 'direct';
   let waypoints: Geo[] = [];
   let shipPosition: Geo | null = null;
   let previousShipPosition: Geo | null = null;
@@ -80,6 +82,10 @@ function initRoutePlanner() {
 
   routeButton.addEventListener('click', () => {
     clearRoute();
+    if (isNoMarkers) {
+      setPlanningMode('waypoints');
+      return;
+    }
     setPlanningMode(planningMode === 'direct' ? 'waypoints' : 'direct');
   });
 
@@ -404,7 +410,11 @@ function initRoutePlanner() {
   }
 
   new ResizeObserver(drawRoute).observe(viewport);
-  setPlanningMode('direct');
+  setPlanningMode(isNoMarkers ? 'waypoints' : 'direct');
+  if (isNoMarkers) {
+    routeButton.title = 'Dead-reckoning waypoint mode · tap sea to plot course, tap button to clear';
+    routeButton.setAttribute('aria-label', 'Dead-reckoning waypoint mode. Tap sea to plot course legs, tap button to clear.');
+  }
   drawRoute();
 }
 

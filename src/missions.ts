@@ -1,4 +1,11 @@
 import type { WorldState } from './simulation';
+import {
+  NO_MARKERS_DESTINATION,
+  NO_MARKERS_INITIAL_HEADING_DEG,
+  NO_MARKERS_MISSION_ID,
+  NO_MARKERS_START,
+  NO_MARKERS_START_DATE_ISO,
+} from './no-markers-voyage';
 
 export type Mission = {
   id: string;
@@ -17,6 +24,8 @@ export type Mission = {
   tutorialSteps?: { title: string; text: string }[];
   /** Enables the dedicated tidal chart and sheltered anchorages for Magellan's Strait. */
   isStraitPassage?: boolean;
+  /** Disables destination arrows, target dots, and direct-route plotting for quest-marker-free voyages. */
+  noQuestMarkers?: boolean;
 };
 
 export type Campaign = {
@@ -278,6 +287,25 @@ const classicalMissions = campaignLegs('classical', 1, [
   ['To Alexandria', 'Rhodes', 'Alexandria', 'Classical era', 'Alexandria is used as a major Mediterranean destination; the campaign intentionally avoids claiming one specific voyage.', [36.43, 28.22], [31.2, 29.92], 190, 'Cross the eastern Mediterranean and approach Egypt.', 'Alexandria reached. The classical Mediterranean campaign is complete.'],
 ]);
 
+const unchartedVoyagesMissions: Mission[] = [
+  {
+    id: NO_MARKERS_MISSION_ID,
+    number: 1,
+    title: 'The Sea Has No Quest Markers',
+    from: 'Getaria',
+    to: 'Twin Isles Sanctuary',
+    date: 'July 1524',
+    startDateIso: NO_MARKERS_START_DATE_ISO,
+    start: { ...NO_MARKERS_START },
+    destination: { ...NO_MARKERS_DESTINATION },
+    headingDeg: NO_MARKERS_INITIAL_HEADING_DEG,
+    briefing: 'No waypoint arrows, no golden dot, no GPS distance. Pilot west from Getaria using only your captain’s rutter, rough Portolan sketch, wind, swell, and coastal silhouettes. Wrong turns reveal discoveries and supplies — never a reload.',
+    completion: 'Twin Isles Sanctuary found by wind, log, and eye alone.',
+    historicalNote: 'Inspired by sixteenth-century Iberian derroteros (rutters) across the Bay of Biscay and Galicia. Winds and currents come from Elcano’s deterministic CCMP/HYCOM climatology; off-course encounters are fictional navigation vignettes.',
+    noQuestMarkers: true,
+  },
+];
+
 export const campaigns: Campaign[] = [
   {
     id: 'basque-whaling',
@@ -285,6 +313,13 @@ export const campaigns: Campaign[] = [
     subtitle: 'Campaign 0 · North Atlantic tutorial',
     description: 'Begin with the San Sebastián → A Coruña sailing tutorial, then take a seasonal sixteenth-century Basque whaling voyage across the North Atlantic to Red Bay and home.',
     missions: basqueWhalingMissions,
+  },
+  {
+    id: 'uncharted-voyages',
+    title: 'Uncharted Voyages',
+    subtitle: 'Pilotage without quest markers',
+    description: 'Navigate strictly by captain’s rutter, rough chart, wind, and coastal landmarks. Off-course headings uncover discoveries, shelter, and supplies instead of forcing a reload.',
+    missions: unchartedVoyagesMissions,
   },
   {
     id: 'magellan-elcano',
