@@ -18,6 +18,9 @@ if (ocean && shell) {
     target: { x: number; y: number };
     ship: { x: number; y: number };
     headingDeg: number;
+    hideTarget?: boolean;
+    sightedLandmarks?: { name: string; position: { lat: number; lon: number }; silhouetteKind: string; isGoal?: boolean }[];
+    discoveries?: { name: string; position: { lat: number; lon: number }; iconKind: string }[];
     straitAnchorages?: { name: string; position: { lat: number; lon: number } }[];
   };
 
@@ -103,6 +106,69 @@ if (ocean && shell) {
     ctx.restore();
   }
 
+  function drawSightedLandmark(point: { x: number; y: number }, name: string, isGoal: boolean, scale: number) {
+    if (!ctx) return;
+    const r = (isGoal ? 7.5 : 5.5) * scale;
+    ctx.save();
+    ctx.fillStyle = isGoal ? '#4fc9b6' : '#ead098';
+    ctx.strokeStyle = 'rgba(8,27,38,.9)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (isGoal) {
+      ctx.strokeStyle = 'rgba(79,201,182,.4)';
+      ctx.lineWidth = 5 * scale;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, r + 3 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (camera && camera.zoomMultiplier > 4) {
+      const shortName = name.replace('Cape ', '').replace('Horn of ', '').replace('Needles of ', '').replace('Prow of ', '');
+      ctx.font = `600 ${Math.round(10 * scale)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(3,14,21,.88)';
+      ctx.strokeText(shortName, point.x, point.y + r + 3);
+      ctx.fillStyle = isGoal ? '#a9f0e4' : '#f7e6bf';
+      ctx.fillText(shortName, point.x, point.y + r + 3);
+    }
+    ctx.restore();
+  }
+
+  function drawDiscovery(point: { x: number; y: number }, name: string, scale: number) {
+    if (!ctx) return;
+    const r = 5.5 * scale;
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.fillStyle = '#f0bd45';
+    ctx.strokeStyle = 'rgba(8,27,38,.88)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.85, 0);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.85, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    if (camera && camera.zoomMultiplier > 4) {
+      ctx.save();
+      ctx.font = `italic 600 ${Math.round(9.5 * scale)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(3,14,21,.85)';
+      ctx.strokeText(name, point.x, point.y + r + 3);
+      ctx.fillStyle = '#f7d682';
+      ctx.fillText(name, point.x, point.y + r + 3);
+      ctx.restore();
+    }
+  }
+
   function render() {
     scheduled = false;
     if (!ctx) return;
@@ -112,7 +178,15 @@ if (ocean && shell) {
     if (!camera || !markers) return;
 
     const scale = markerScale();
-    for (const point of screenPoints(markers.target)) if (visible(point)) drawTarget(point, scale);
+    if (!markers.hideTarget) {
+      for (const point of screenPoints(markers.target)) if (visible(point)) drawTarget(point, scale);
+    }
+    for (const disc of markers.discoveries ?? []) {
+      for (const point of screenPoints(project(disc.position))) if (visible(point)) drawDiscovery(point, disc.name, scale);
+    }
+    for (const lm of markers.sightedLandmarks ?? []) {
+      for (const point of screenPoints(project(lm.position))) if (visible(point)) drawSightedLandmark(point, lm.name, Boolean(lm.isGoal), scale);
+    }
     for (const anchorage of markers.straitAnchorages ?? []) for (const point of screenPoints(project(anchorage.position))) if (visible(point)) drawAnchorage(point, anchorage.name, scale);
     for (const point of screenPoints(markers.ship)) if (visible(point)) drawShip(point, markers.headingDeg, scale);
   }
@@ -127,7 +201,10 @@ if (ocean && shell) {
     return !!a &&
       a.target.x === b.target.x && a.target.y === b.target.y &&
       a.ship.x === b.ship.x && a.ship.y === b.ship.y &&
-      a.headingDeg === b.headingDeg;
+      a.headingDeg === b.headingDeg &&
+      Boolean(a.hideTarget) === Boolean(b.hideTarget) &&
+      (a.sightedLandmarks?.length ?? 0) === (b.sightedLandmarks?.length ?? 0) &&
+      (a.discoveries?.length ?? 0) === (b.discoveries?.length ?? 0);
   }
 
   window.addEventListener('elcano:camera-change', (event) => {

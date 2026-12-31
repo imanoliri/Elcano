@@ -27,6 +27,14 @@ This is the inventory of features that are currently implemented in Elcano. It d
 - Continues as a seasonal North Atlantic route via the Azores, Grand Banks and Red Bay, Labrador, before the return to the Basque coast.
 - Frames Red Bay’s sixteenth-century seasonal whaling station as historical context; it does not add whale-hunting gameplay.
 
+### Uncharted Voyages: The Sea Has No Quest Markers
+
+- Quest-marker-free pilotage mission departing Getaria roadstead toward the hidden **Twin Isles Sanctuary** (Islas Cíes, Ría de Vigo) in July 1524.
+- Disables the golden destination dot, off-screen target-edge arrow, direct-route line, spoiler chart labels, and GPS distance readout; replaces them with a progressive three-leaf captain's rutter, deterministic weather/visibility cues, seven coastal silhouette landmarks, and a hand-drawn rough Portolan SVG chart built strictly from player-known wake and sightings.
+- Six off-course discovery zones (French Biscay Drift, Banc de la Chapelle Whales, Hermitage of Cabo Mayor, Derelict of the Azores Drift, Homing Shearwaters Offshore, and Douro Wine-Caravel) reward wrong turns with journal entries, water/provisions/repairs, and natural compass recovery cues rather than forcing a reload.
+- Sea-preserving HUD: a slim horizon cue bar and a collapsible **Log & Chart** drawer (closed by default) with non-blocking sighting/discovery cards keep the ocean unobstructed on desktop and phone.
+- See [docs/NO_MARKERS_PLAYTEST.md](./docs/NO_MARKERS_PLAYTEST.md) for multi-route playtest evidence and clue-tuning notes.
+
 ### Magellan–Elcano Circumnavigation: 1519–1522
 
 - The first selectable historical campaign, following the first circumnavigation from Sanlúcar de Barrameda back to Spain.

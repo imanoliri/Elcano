@@ -26,9 +26,17 @@ import { actionForKeyboardEvent } from './keyboard-controls';
 import { setStraitNavigationActive } from './world/environment';
 import { installStraitNavigationUi } from './strait-navigation-ui';
 import { loadoutFromParams, suppliesFromLoadout } from './provisioning';
+import {
+  createNoMarkersVoyageState,
+  stepNoMarkersVoyage,
+  toPublicSnapshot,
+  type NoMarkersEvent,
+  type NoMarkersVoyageState,
+} from './no-markers-voyage';
 
 const activeMission = missionFromUrl();
 const isStraitMission = Boolean(activeMission.isStraitPassage);
+const isNoMarkersMission = Boolean(activeMission.noQuestMarkers);
 setStraitNavigationActive(isStraitMission);
 const activeCampaign = campaignForMission(activeMission);
 const initialStep = activeMission.tutorialSteps?.[0];
@@ -117,7 +125,7 @@ app.innerHTML = `
 
     <div id="modal" class="modal open" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-backdrop"></div>
-      <section class="modal-card"><button id="close-modal" class="modal-close" aria-label="Close instructions">×</button><p id="mission-meta" class="eyebrow">${activeMission.from} → ${activeMission.to} · ${activeMission.date}</p><h1 id="modal-title">${activeMission.title}</h1><p id="modal-text"></p><div class="legend-row"><span><i class="legend-line wind-line"></i> Wind</span><span><i class="legend-line current-line"></i> Current</span><span><i class="legend-dot"></i> ${activeMission.to}</span></div><p id="mission-note" class="modal-note">${activeMission.historicalNote}</p><button id="start-mission" class="primary-button">Take the helm</button></section>
+      <section class="modal-card"><button id="close-modal" class="modal-close" aria-label="Close instructions">×</button><p id="mission-meta" class="eyebrow">${activeMission.from} → ${activeMission.to} · ${activeMission.date}</p><h1 id="modal-title">${activeMission.title}</h1><p id="modal-text"></p><div class="legend-row"><span><i class="legend-line wind-line"></i> Wind</span><span><i class="legend-line current-line"></i> Current</span><span><i class="legend-dot"></i> ${isNoMarkersMission ? 'Sighted landmark (no target arrow)' : activeMission.to}</span></div><p id="mission-note" class="modal-note">${activeMission.historicalNote}</p><button id="start-mission" class="primary-button">Take the helm</button></section>
     </div>
     <div id="toast" class="toast" role="status"></div>
   </main>
@@ -140,6 +148,7 @@ const selectedLoadout = loadoutFromParams(new URLSearchParams(window.location.se
 const START: WorldState = { ...worldStateForMission(activeMission), expedition: suppliesFromLoadout(selectedLoadout) };
 const START_DISTANCE = distanceToDestination(START);
 let state: WorldState = structuredClone(START);
+let noMarkersState: NoMarkersVoyageState | null = isNoMarkersMission ? createNoMarkersVoyageState(START.ship.position) : null;
 let last = performance.now();
 let reached = false;
 let tutorialStage = 0;
@@ -218,15 +227,31 @@ function formatSignedHeading(degrees: number) {
   return `${rounded > 0 ? '+' : ''}${rounded}°`;
 }
 
+function emitNoMarkersUpdate(events: NoMarkersEvent[] = []) {
+  if (!noMarkersState) return;
+  const wind = windAt(state.ship.position, state.time);
+  const current = currentAt(state.ship.position, state.time);
+  const snapshot = toPublicSnapshot(noMarkersState, state, wind, current);
+  window.dispatchEvent(new CustomEvent('elcano:no-markers-update', { detail: { snapshot, events } }));
+}
+
 function openHelp() {
   const step = tutorial[Math.min(tutorialStage, tutorial.length - 1)];
   modalTitle.textContent = reached ? `${activeMission.to} reached` : step.title;
-  modalText.textContent = reached ? `${activeMission.completion} Voyage time: ${formatElapsedDays(state.elapsedHours)}.` : step.text;
+  if (reached && noMarkersState) {
+    const sights = Object.keys(noMarkersState.sighted).length;
+    const finds = Object.keys(noMarkersState.found).length;
+    modalText.textContent = `${activeMission.completion} Voyage time: ${formatElapsedDays(state.elapsedHours)} · ${Math.round(distanceSailedNm)} nm logged · ${sights} landmarks sighted · ${finds} off-course discoveries uncovered.`;
+  } else {
+    modalText.textContent = reached ? `${activeMission.completion} Voyage time: ${formatElapsedDays(state.elapsedHours)}.` : step.text;
+  }
   modal.classList.add('open');
 }
 function closeHelp() { modal.classList.remove('open'); }
 function resetMission() {
-  state = structuredClone(START); reached = false; tutorialStage = 0; distanceSailedNm = 0; route = [{ ...state.ship.position }]; rudder.value = '0'; sails.value = '100'; setTimeScale(0); revealAroundShip(); window.dispatchEvent(new CustomEvent('elcano:mission-reset')); updateControlReadouts(); missionTitle.textContent = tutorial[0].title; showToast('Mission restarted · chart retained');
+  state = structuredClone(START);
+  noMarkersState = isNoMarkersMission ? createNoMarkersVoyageState(START.ship.position) : null;
+  reached = false; tutorialStage = 0; distanceSailedNm = 0; route = [{ ...state.ship.position }]; rudder.value = '0'; sails.value = '100'; setTimeScale(0); revealAroundShip(); window.dispatchEvent(new CustomEvent('elcano:mission-reset')); emitNoMarkersUpdate(); updateControlReadouts(); missionTitle.textContent = tutorial[0].title; showToast('Mission restarted · chart retained');
 }
 function updateControlReadouts() {
   const r = Number(rudder.value); const side = r < 0 ? 'Port' : r > 0 ? 'Starboard' : 'Centered';
@@ -274,8 +299,18 @@ function draw() {
   const target = project(state.destination);
   const ship = project(state.ship.position);
   window.dispatchEvent(new CustomEvent('elcano:camera-target', { detail: target }));
+  const sightedLandmarks = noMarkersState ? Object.values(noMarkersState.sighted).filter((item): item is NonNullable<typeof item> => Boolean(item)) : [];
+  const discoveries = noMarkersState ? Object.values(noMarkersState.found).filter((item): item is NonNullable<typeof item> => Boolean(item)) : [];
   window.dispatchEvent(new CustomEvent('elcano:map-markers', {
-    detail: { target, ship, headingDeg: state.ship.headingDeg, straitAnchorages: isStraitMission ? [{ name: 'Bahía Posesión', position: { lat: -52.42, lon: -69.05 } }, { name: 'Puerto del Hambre', position: { lat: -53.62, lon: -70.92 } }, { name: 'Bahía Fortescue', position: { lat: -53.70, lon: -72.35 } }] : [] },
+    detail: {
+      target,
+      ship,
+      headingDeg: state.ship.headingDeg,
+      hideTarget: isNoMarkersMission && !noMarkersState?.goalSighted,
+      sightedLandmarks,
+      discoveries,
+      straitAnchorages: isStraitMission ? [{ name: 'Bahía Posesión', position: { lat: -52.42, lon: -69.05 } }, { name: 'Puerto del Hambre', position: { lat: -53.62, lon: -70.92 } }, { name: 'Bahía Fortescue', position: { lat: -53.70, lon: -72.35 } }] : [],
+    },
   }));
   updateInstruments();
   window.dispatchEvent(new CustomEvent('elcano:simulation-time', { detail: state.time.toISOString() }));
@@ -294,8 +329,15 @@ function updateInstruments() {
   const wind = windAt(state.ship.position, state.time); const current = currentAt(state.ship.position, state.time); const sail = sailingVelocity(state.ship.headingDeg, wind, Number(sails.value) / 100);
   const drive = maneuveringDriveVelocity(state.ship.headingDeg, wind, Number(sails.value) / 100);
   const ground = { x: sail.x + drive.x + current.x, y: sail.y + drive.y + current.y }; const apparent = { x: wind.x - ground.x, y: wind.y - ground.y };
-  const speed = Math.hypot(ground.x, ground.y); const windSpeed = Math.hypot(wind.x, wind.y); const currentSpeed = Math.hypot(current.x, current.y); const distance = distanceToDestination(state); const progress = Math.max(0, Math.min(1, 1 - distance / START_DISTANCE));
-  setText('heading', formatSignedHeading(state.ship.headingDeg)); setText('speed', `${speed.toFixed(2)} kn`); setText('wind', windSpeed.toFixed(1)); setText('wind-bearing', bearing(wind)); setText('current', currentSpeed.toFixed(2)); setText('current-bearing', bearing(current)); setText('distance', `${distance.toFixed(0)} nm`); setText('elapsed', `${(state.elapsedHours / 24).toFixed(1)} d`);
+  const speed = Math.hypot(ground.x, ground.y); const windSpeed = Math.hypot(wind.x, wind.y); const currentSpeed = Math.hypot(current.x, current.y); const distance = distanceToDestination(state); const progress = noMarkersState ? Object.keys(noMarkersState.sighted).length / 7 : Math.max(0, Math.min(1, 1 - distance / START_DISTANCE));
+  setText('heading', formatSignedHeading(state.ship.headingDeg)); setText('speed', `${speed.toFixed(2)} kn`); setText('wind', windSpeed.toFixed(1)); setText('wind-bearing', bearing(wind)); setText('current', currentSpeed.toFixed(2)); setText('current-bearing', bearing(current));
+  if (noMarkersState) {
+    setText('distance', `${Object.keys(noMarkersState.sighted).length}/7 sights`);
+    setText('elapsed', `${Math.round(distanceSailedNm)} nm`);
+  } else {
+    setText('distance', `${distance.toFixed(0)} nm`);
+    setText('elapsed', `${(state.elapsedHours / 24).toFixed(1)} d`);
+  }
   if (state.expedition) {
     const supplies = state.expedition;
     const people = supplies.sailors + supplies.soldiers;
@@ -339,13 +381,28 @@ function updateTutorial() {
 
 function frame(now: number) {
   const seconds = Math.min((now - last) / 1000, .1); last = now;
-  if (timeScale > 0 && !reached) { const dtHours = seconds * timeScale; const r = Number(rudder.value); const speedFactor = Math.max(.25, Math.min(1, state.ship.speed / 6)); const helmRate = navigationMode === 'maneuvering' ? 1.55 : .9; state.ship.headingDeg = (state.ship.headingDeg + r * helmRate * speedFactor * dtHours + 360) % 360; state = stepWorld(state, dtHours, Number(sails.value) / 100); distanceSailedNm += state.ship.speed * dtHours; const lastRoute = route[route.length - 1]; if (route.length < 48 && Math.hypot(lastRoute.lat - state.ship.position.lat, lastRoute.lon - state.ship.position.lon) > .8) route.push({ ...state.ship.position }); }
-  revealAroundShip(); updateTutorial(); updateControlReadouts(); draw(); requestAnimationFrame(frame);
+  if (timeScale > 0 && !reached) {
+    const dtHours = seconds * timeScale; const r = Number(rudder.value); const speedFactor = Math.max(.25, Math.min(1, state.ship.speed / 6)); const helmRate = navigationMode === 'maneuvering' ? 1.55 : .9; state.ship.headingDeg = (state.ship.headingDeg + r * helmRate * speedFactor * dtHours + 360) % 360; state = stepWorld(state, dtHours, Number(sails.value) / 100); distanceSailedNm += state.ship.speed * dtHours; const lastRoute = route[route.length - 1]; if (route.length < 48 && Math.hypot(lastRoute.lat - state.ship.position.lat, lastRoute.lon - state.ship.position.lon) > .8) route.push({ ...state.ship.position });
+    if (noMarkersState) {
+      const wind = windAt(state.ship.position, state.time);
+      const current = currentAt(state.ship.position, state.time);
+      const step = stepNoMarkersVoyage(noMarkersState, state, wind, current);
+      noMarkersState = step.state;
+      if (state.expedition && (step.supplyDelta.water > 0 || step.supplyDelta.provisions > 0 || step.supplyDelta.repairStores > 0)) {
+        state.expedition.water += step.supplyDelta.water;
+        state.expedition.provisions += step.supplyDelta.provisions;
+        state.expedition.repairStores += step.supplyDelta.repairStores;
+      }
+      if (step.events.length > 0) emitNoMarkersUpdate(step.events);
+    }
+  }
+  revealAroundShip(); updateTutorial(); updateControlReadouts(); draw(); if (noMarkersState) emitNoMarkersUpdate(); requestAnimationFrame(frame);
 }
 
 restoreExploration(getExpeditionProgress().exploredCells);
 window.addEventListener('elcano:exploration-change', () => saveExploredCells(exploredCells));
 modalText.textContent = tutorial[0].text;
 revealAroundShip();
+if (noMarkersState) emitNoMarkersUpdate();
 updateControlReadouts();
 requestAnimationFrame(frame);

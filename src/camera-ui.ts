@@ -212,7 +212,13 @@ if (canvas && viewport) {
     setCameraMode(cameraMode === 'static' ? 'follow' : 'static');
   });
 
+  const hideTargetIndicator = Boolean(missionFromUrl().noQuestMarkers);
+
   function updateTargetIndicator() {
+    if (hideTargetIndicator) {
+      indicator.style.display = 'none';
+      return;
+    }
     const { width, height } = viewportSize();
     const wrapped = nearestWrappedScreenPoint(target);
     const x = wrapped.x;

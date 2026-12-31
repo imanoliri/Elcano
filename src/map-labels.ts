@@ -3,7 +3,7 @@ import { project } from './world/coordinates';
 import { virtualWorldPoint, visibleWorldRange } from './world-wrap';
 import { isWorldPointExplored } from './exploration';
 import { currentCorridors } from './world/current-corridors';
-import { allMissions } from './missions';
+import { allMissions, missionFromUrl } from './missions';
 
 type Geo = { lat: number; lon: number };
 type Camera = { x: number; y: number; scale: number; zoomMultiplier?: number };
@@ -117,14 +117,23 @@ if (viewport) {
 
   // Campaign data remains the source of truth: every mission endpoint gets a readable
   // chart label without requiring the static geography list to be updated per campaign.
+  const activeMission = missionFromUrl();
+  const suppressGoalLabels = Boolean(activeMission.noQuestMarkers);
   const labelKeys = new Set(labels.map((label) => `${label.name}|${label.lat}|${label.lon}`));
   for (const mission of allMissions) {
     for (const [name, position] of [[mission.from, mission.start], [mission.to, mission.destination]] as const) {
+      if (suppressGoalLabels && mission.noQuestMarkers && name === mission.to) continue;
       const key = `${name}|${position.lat}|${position.lon}`;
       if (!labelKeys.has(key)) {
         labels.push({ name, lat: position.lat, lon: position.lon, kind: 'mission', minZoom: 8, priority: 100 });
         labelKeys.add(key);
       }
+    }
+  }
+  if (suppressGoalLabels) {
+    const blockedNames = new Set(['Vigo', activeMission.to]);
+    for (let i = labels.length - 1; i >= 0; i -= 1) {
+      if (blockedNames.has(labels[i].name)) labels.splice(i, 1);
     }
   }
 
